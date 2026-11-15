@@ -62,24 +62,34 @@ Stop-Service 'SignalRgb.Service' -Force -ErrorAction SilentlyContinue
 $deadline = (Get-Date).AddMinutes($waitMinutes)
 $devices = @(); $missing = @()
 try {
-    do {
+    while ($true) {
         Start-Service 'OpenRGB'
-        # Poll until the list stops growing (detection finished) or everything is there.
-        $prev = -1
-        for ($i = 0; $i -lt 15; $i++) {
+        $started = Get-Date
+        # Give one detection pass time to finish. Detection is slow right after boot (USB/HID
+        # devices come last), so the count can sit still for a while before the keyboard appears;
+        # restarting too early just starts detection over and never reaches it.
+        # With an expected list: wait up to 45 s for it. Without one: stop once the count has
+        # been stable for 10 s.
+        $prev = -1; $stableSince = Get-Date
+        while (((Get-Date) - $started).TotalSeconds -lt 45) {
             Start-Sleep 2
             $devices = @(Invoke-Orgb @('--list-devices') | ? { $_ -match '^\d+: ' })
-            if ($expected.Count -and -not (Get-Missing $devices)) { break }
-            if ($devices.Count -gt 0 -and $devices.Count -eq $prev) { break }
-            $prev = $devices.Count
+            if ($expected.Count) {
+                if (-not (Get-Missing $devices)) { break }
+            } else {
+                if ($devices.Count -ne $prev) { $prev = $devices.Count; $stableSince = Get-Date }
+                elseif ($devices.Count -gt 0 -and ((Get-Date) - $stableSince).TotalSeconds -ge 10) { break }
+            }
         }
         $missing = Get-Missing $devices
         if (-not $missing) { break }
+        # Out of time: keep this service instance running and colour what it found. (Stopping it
+        # here would make every CLI call below fall back to its own slow local detection.)
+        if ((Get-Date) -ge $deadline) { Log ("gave up waiting for: " + ($missing -join ', ')); break }
         Log ("missing: " + ($missing -join ', ') + " - rescanning")
         Stop-Service 'OpenRGB' -Force
-        Start-Sleep 5
-    } while ((Get-Date) -lt $deadline)
-    if ($missing) { Log ("gave up waiting for: " + ($missing -join ', ')) }
+        Start-Sleep 3
+    }
     Log ("detected: " + ($devices -join ' | '))
 
     foreach ($line in $devices) {
@@ -100,7 +110,9 @@ try {
         for ($try = 1; $try -le 6; $try++) {
             $res = @(Invoke-Orgb $argv | ? { $_ })
             Log "set $name (try $try) :: $($argv -join ' ') :: $($res -join ' / ')"
-            if (-not ($res -match 'Error')) { break }
+            # Only a CLI error line counts; "[Error  ]" log lines (e.g. PawnIO modules for other
+            # chipsets failing to load) are normal noise.
+            if (-not ($res -match '^Error:')) { break }
             Start-Sleep 3
         }
     }

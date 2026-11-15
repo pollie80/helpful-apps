@@ -21,6 +21,6 @@ $ps = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dir\set-rgb.ps
 $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless $ps"
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
 Register-ScheduledTask -TaskName 'RGB Colour Once' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force |
     Out-Null

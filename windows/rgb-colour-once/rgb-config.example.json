@@ -12,5 +12,5 @@
     { "match": "DRAM", "mode": "Static" }
   ],
   "defaultMode": "Direct",
-  "waitMinutes": 2
+  "waitMinutes": 4
 }
