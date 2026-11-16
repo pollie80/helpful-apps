@@ -11,7 +11,10 @@
 #
 # Settings come from rgb-config.json next to this script (copy rgb-config.example.json).
 
-param([string]$Color)
+param(
+    [string]$Color,
+    [int]$HoldSeconds = 0   # debugging: keep the OpenRGB service running this long after setting
+)
 
 $ErrorActionPreference = 'Stop'
 $orgb = 'C:\Program Files\OpenRGB\OpenRGB.exe'
@@ -55,6 +58,10 @@ Log "start, colour #$Color"
 # SignalRGB must not hold the SMBus. Harmless if it is not installed.
 Get-Process SignalRgb, SignalRgbLauncher -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Service 'SignalRgb.Service' -Force -ErrorAction SilentlyContinue
+# Same for MSI Center's Mystic Light, which would otherwise re-apply its own lighting afterwards
+# (install.ps1 sets these to Manual; this catches MSI Center having started them again).
+Stop-Service 'Mystic_Light_Service', 'LightKeeperService' -Force -ErrorAction SilentlyContinue
+Get-Process LEDKeeper2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
 # The task runs right at logon, so some devices may not be ready yet. OpenRGB only detects when
 # its service starts, so if any expected device is missing the service is restarted to rescan,
@@ -118,6 +125,11 @@ try {
     }
 }
 finally {
+    if ($HoldSeconds -gt 0) {
+        Log "holding OpenRGB service for $HoldSeconds s"
+        Log ("state: " + ((Invoke-Orgb @('--list-detailed') | ? { $_ -match '^\d+:|Modes:|Current|Colou?r' }) -join ' / '))
+        Start-Sleep $HoldSeconds
+    }
     Start-Sleep 2
     Stop-Service 'OpenRGB' -Force -ErrorAction SilentlyContinue
     Log "done, OpenRGB service stopped"

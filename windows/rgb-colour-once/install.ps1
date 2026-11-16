@@ -12,6 +12,14 @@ $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $v = (Get-ItemProperty $run -ErrorAction SilentlyContinue).SignalRgb
 if ($v) { "SignalRgb=$v" | Set-Content (Join-Path $dir 'signalrgb-run-backup.txt'); Remove-ItemProperty $run -Name SignalRgb }
 Set-Service 'SignalRgb.Service' -StartupType Manual -ErrorAction SilentlyContinue
+# MSI Center's Mystic Light re-applies MSI's own saved lighting after logon, overwriting the
+# one-shot colour. Set its lighting services to Manual (MSI Center's Mystic Light page needs
+# them started again to work). Harmless if MSI Center is not installed.
+foreach ($svc in 'Mystic_Light_Service', 'LightKeeperService') {
+    Stop-Service $svc -Force -ErrorAction SilentlyContinue
+    Set-Service $svc -StartupType Manual -ErrorAction SilentlyContinue
+}
+Get-Process LEDKeeper2 -ErrorAction SilentlyContinue | Stop-Process -Force
 # The OpenRGB installer sets its service to Automatic; set-rgb.ps1 starts it only while needed.
 Set-Service 'OpenRGB' -StartupType Manual -ErrorAction SilentlyContinue
 
