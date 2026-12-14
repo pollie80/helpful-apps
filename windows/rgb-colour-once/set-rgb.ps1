@@ -33,6 +33,11 @@ $expected = [ordered]@{}
 if ($cfg.expected) { $cfg.expected.PSObject.Properties | % { $expected[$_.Name] = [int]$_.Value } }
 $defaultMode = if ($cfg.defaultMode) { "$($cfg.defaultMode)" } else { 'Direct' }
 $waitMinutes = if ($cfg.waitMinutes) { [double]$cfg.waitMinutes } else { 2 }
+# Extra passes, in seconds after the first one (see the pass loop below). Older configs had a
+# single "secondPassSeconds".
+$passDelays = if ($null -ne $cfg.passDelays) { @($cfg.passDelays | % { [int]$_ }) }
+              elseif ($null -ne $cfg.secondPassSeconds) { @([int]$cfg.secondPassSeconds) | ? { $_ -gt 0 } }
+              else { @(30, 120) }
 
 $raw = $Host.UI.RawUI
 try { $raw.BufferSize = New-Object Management.Automation.Host.Size(300, 3000) } catch {}
@@ -46,6 +51,24 @@ function Invoke-Orgb([string[]]$argv) {
     for ($r = 0; $r -le $cells.GetUpperBound(0); $r++) {
         (-join (0..$cells.GetUpperBound(1) | % { $cells[$r, $_].Character })).TrimEnd()
     }
+}
+
+# Current device list ("0: Name" lines); keeps the previous list if the read comes back empty.
+function Get-DeviceList($fallback) {
+    $list = @(Invoke-Orgb @('--list-devices') | ? { $_ -match '^\d+: ' })
+    if ($list.Count) { $list } else { $fallback }
+}
+
+# CLI arguments that set one device: the first "devices" rule whose match is in the name decides
+# mode and zone sizes.
+function Get-SetArgs($idx, $name) {
+    $rule = $cfg.devices | ? { $name -match [regex]::Escape($_.match) } | select -First 1
+    $mode = if ($rule -and $rule.mode) { "$($rule.mode)" } else { $defaultMode }
+    $a = @()
+    if ($rule -and $rule.zoneSizes) {
+        $rule.zoneSizes.PSObject.Properties | % { $a += @('-d', $idx, '-z', $_.Name, '-s', "$($_.Value)") }
+    }
+    $a + @('-d', $idx, '-m', $mode, '-c', $Color)
 }
 
 # Devices from "expected" that have not shown up yet (name substring = how many must appear).
@@ -99,28 +122,43 @@ try {
     }
     Log ("detected: " + ($devices -join ' | '))
 
-    foreach ($line in $devices) {
-        $idx, $name = $line -split ': ', 2
-        if ($skip -and $name -match $skip) { Log "skip $name"; continue }
-
-        # First "devices" rule whose match is in the name decides mode and zone sizes.
-        $rule = $cfg.devices | ? { $name -match [regex]::Escape($_.match) } | select -First 1
-        $mode = if ($rule -and $rule.mode) { "$($rule.mode)" } else { $defaultMode }
-        $argv = @()
-        if ($rule -and $rule.zoneSizes) {
-            $rule.zoneSizes.PSObject.Properties | % { $argv += @('-d', $idx, '-z', $_.Name, '-s', "$($_.Value)") }
+    # Several passes. Right after boot - especially the first boot after a Windows update - a
+    # device can accept the command and then reset itself (seen with the keyboard, and with the
+    # board rejecting its zones a minute later). Later passes catch that; on a device that already
+    # has the colour they change nothing. Each later pass re-reads the device list, because a
+    # device that reset can come back with a new index or different zones.
+    $first = Get-Date
+    $schedule = @(0) + $passDelays
+    for ($pass = 1; $pass -le $schedule.Count; $pass++) {
+        if ($pass -gt 1) {
+            $wait = $schedule[$pass - 1] - ((Get-Date) - $first).TotalSeconds
+            Log "pass $pass in $([int][Math]::Max($wait, 0)) s"
+            if ($wait -gt 0) { Start-Sleep -Seconds $wait }
+            $devices = Get-DeviceList $devices
         }
-        $argv += @('-d', $idx, '-m', $mode, '-c', $Color)
+        $seen = @{}
+        foreach ($line in $devices) {
+            $idx, $name = $line -split ': ', 2
+            $nth = $seen[$name] = 1 + [int]$seen[$name]   # which "ENE DRAM" this is
+            if ($skip -and $name -match $skip) { if ($pass -eq 1) { Log "skip $name" }; continue }
 
-        # A fresh CLI client sometimes validates -d before the server has sent every controller,
-        # giving "Empty device ID". Retry a few times.
-        for ($try = 1; $try -le 6; $try++) {
-            $res = @(Invoke-Orgb $argv | ? { $_ })
-            Log "set $name (try $try) :: $($argv -join ' ') :: $($res -join ' / ')"
-            # Only a CLI error line counts; "[Error  ]" log lines (e.g. PawnIO modules for other
-            # chipsets failing to load) are normal noise.
-            if (-not ($res -match '^Error:')) { break }
-            Start-Sleep 3
+            for ($try = 1; $try -le 6; $try++) {
+                $argv = Get-SetArgs $idx $name
+                $res = @(Invoke-Orgb $argv | ? { $_ })
+                Log "set $name (pass $pass, try $try) :: $($argv -join ' ') :: $($res -join ' / ')"
+                # Only a CLI error line counts; "[Error  ]" log lines (e.g. PawnIO modules for other
+                # chipsets failing to load) are normal noise.
+                if (-not ($res -match '^Error:')) { break }
+                Start-Sleep 3
+                # "Empty device ID": a fresh CLI client sometimes validates -d before the server has
+                # sent every controller - just retry. Anything else (e.g. "Invalid zone ID") means
+                # the device changed under us: re-read the list and find it again.
+                if (-not ($res -match 'Empty device ID')) {
+                    $devices = Get-DeviceList $devices
+                    $again = @($devices | ? { ($_ -split ': ', 2)[1] -eq $name })
+                    if ($again.Count -ge $nth) { $idx = ($again[$nth - 1] -split ': ', 2)[0] }
+                }
+            }
         }
     }
 }

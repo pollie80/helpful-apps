@@ -57,6 +57,7 @@ prompt. The saved colour is the one used at the next logon.
 | `devices` | Per-device rules. The first rule whose `match` is in the name wins. `mode` is the OpenRGB mode; `zoneSizes` resizes addressable zones (zone index → LED count). |
 | `defaultMode` | Mode for devices with no rule. `Direct` works on almost everything. |
 | `waitMinutes` | How long to keep rescanning for missing `expected` devices. |
+| `passDelays` | Re-send every colour at each of these times (seconds after the first pass), for devices that ignore a command or reset themselves while still settling in after boot - the first boot after a Windows update is the slow one. Each pass re-reads the device list. `[]` turns it off. Default `[30, 120]`. |
 
 To find device names, modes and zones, stop the task's service if it is running, then:
 
