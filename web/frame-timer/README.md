@@ -24,10 +24,13 @@ video is never uploaded.
 
 Scroll to zoom the picture, drag to move it, double-click to reset.
 
+**Reaction guide** opens reference reaction times and Valorant server figures next to your result.
+
 ## Trim and stopwatch
 
-**Export MP4** saves the trimmed part, or the whole video if no trim is set. Tick **Stopwatch** to
-burn in a clock that starts at mark A and stops at mark B; it follows **Recorded at** if that is set.
+**Export MP4** saves the trimmed part, or the whole video if no trim is set. With both
+marks set, it burns in a clock that starts at mark A and stops at mark B; untick **Stopwatch** to
+leave it out. The clock follows **Recorded at** if that is set.
 
 - Every frame is kept with its original timing. The frame count is checked, and the export is
   discarded if any frame is missing.
