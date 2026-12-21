@@ -20,8 +20,18 @@ video is never uploaded.
 | Space | Play or pause, from real time down to 1/100 speed |
 | Home / End | First or last frame |
 | A / B | Mark start or end |
+| I / O | Set the trim start or end |
 
 Scroll to zoom the picture, drag to move it, double-click to reset.
+
+## Trim and stopwatch
+
+**Export MP4** saves the trimmed part, or the whole video if no trim is set. Tick **Stopwatch** to
+burn in a clock that starts at mark A and stops at mark B; it follows **Recorded at** if that is set.
+
+- Every frame is kept with its original timing. The frame count is checked, and the export is
+  discarded if any frame is missing.
+- The video is re-encoded so that cuts land on the exact frame. Audio is copied unchanged.
 
 ## Accuracy
 

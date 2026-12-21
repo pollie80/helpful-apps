@@ -35,6 +35,13 @@ aside input{background:var(--bg)}aside button{background:#383c40}aside button:ho
 .mark span{padding:6px 10px;font-size:14px}
 label{display:grid;gap:6px}small{font-size:14px;color:var(--dim)}
 #note{margin:0;padding:10px 12px;background:var(--ink);color:#17191a;border-radius:6px;font-size:15px}
+h2{font-size:18px;margin:0}
+#export{display:grid;gap:10px;padding-block:16px;border-block:1px solid var(--line)}
+#export p{margin:0;color:var(--dim)}
+#export .row button{padding:0 8px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px}.check input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--a)}
+#go{background:var(--ink);color:#17191a}#go:hover:not(:disabled){background:#fff}
+progress{width:100%;accent-color:var(--a)}
 .row{display:flex;gap:8px}.row>*{flex:1}
 ul{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
@@ -43,6 +50,7 @@ footer{padding:12px 16px;display:grid;gap:10px}
 #bar{position:relative;height:44px;cursor:pointer;touch-action:none;margin:0 6px}
 #bar::before{content:"";position:absolute;inset:18px 0;background:var(--line);border-radius:4px}
 #span{position:absolute;top:18px;height:8px;background:var(--ink)}
+.cut{position:absolute;top:8px;height:28px;background:repeating-linear-gradient(135deg,#202224 0 4px,#5b6065 4px 6px)}
 .pin{position:absolute;top:8px;width:4px;height:28px;margin-left:-2px;background:var(--c)}
 #head{position:absolute;top:2px;width:2px;height:40px;margin-left:-1px;background:#fff}
 #head::after{content:"";position:absolute;left:-6px;top:0;width:14px;height:10px;border-radius:3px;background:#fff}
@@ -74,7 +82,7 @@ footer{padding:12px 16px;display:grid;gap:10px}
 </main>
 <footer>
   <div id="bar" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="1">
-    <div id="span"></div><div id="pinA" class="pin a" hidden></div><div id="pinB" class="pin b" hidden></div><div id="head"></div>
+    <div id="span"></div><div id="cutL" class="cut" style="left:0"></div><div id="cutR" class="cut" style="right:0"></div><div id="pinA" class="pin a" hidden></div><div id="pinB" class="pin b" hidden></div><div id="head"></div>
   </div>
   <div class="tools">
     <button data-step="-10" title="Shift + Left" aria-label="Back 10 frames">−10</button>
@@ -105,14 +113,26 @@ footer{padding:12px 16px;display:grid;gap:10px}
     <input id="rate" type="number" min="1" max="1000000" step="any" placeholder="Use file timing">
     <small>Leave empty unless the video is already in slow motion. Then enter the camera's capture rate, such as 240.</small>
   </label>
+  <section id="export">
+    <h2>Export</h2>
+    <div class="row"><button id="trimS" title="I key">Trim start here</button><button id="trimE" title="O key">Trim end here</button></div>
+    <p id="trimmed"></p>
+    <button id="untrim">Use whole video</button>
+    <label class="check"><input id="watch" type="checkbox"> Stopwatch from start mark to end mark</label>
+    <label>Stopwatch position <select id="where"></select></label>
+    <button id="go">Export MP4</button>
+    <div id="working" hidden><progress id="prog" aria-label="Export progress"></progress><button id="cancel">Cancel export</button></div>
+    <p id="result" role="status"></p>
+  </section>
   <section id="saved" hidden>
     <ul id="list"></ul>
     <button id="copy">Copy as CSV</button>
   </section>
-  <small>Arrow keys step 1 frame, Shift + arrows step 10. Space plays. Scroll to zoom the picture, drag to move it, double-click to reset.</small>
+  <small>Arrow keys step 1 frame, Shift + arrows step 10. Space plays. I and O set the trim. Scroll to zoom the picture, drag to move it, double-click to reset.</small>
 </aside>
 <script src="vendor/mediabunny.min.js"></script>
 <script src="timing.js"></script>
+<script src="export.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -120,6 +140,7 @@ const view = $('view'), ctx = view.getContext('2d');
 let vid = null;      // {name, ts, sink, cache, cap, stream, w, h}
 let want = 0, shown = -1, pumping = false, loadId = 0;
 let marks = { a: null, b: null }, saved = [], playing = null;
+let trim = { s: 0, e: 0 }, job = null;
 let zoom = 1, panX = 0, panY = 0;
 
 const rate = () => { const r = +$('rate').value; return r > 0 && isFinite(r) ? r : 0; };
@@ -131,9 +152,9 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 async function load(file) {
   const id = ++loadId;
-  stop();
+  stop(); job?.abort();
   if (vid) { vid.stream?.iter.return(); vid.input.dispose(); }
-  vid = null; shown = -1; want = 0; marks = { a: null, b: null }; saved = []; $('rate').value = '';
+  vid = null; shown = -1; want = 0; marks = { a: null, b: null }; saved = []; $('rate').value = ''; $('watch').checked = false; $('result').textContent = '';
   zoom = 1; panX = panY = 0;
   $('drop').hidden = false; $('error').textContent = 'Reading frame times…'; $('note').hidden = true;
   $('meta').textContent = file.name;
@@ -160,10 +181,11 @@ async function load(file) {
     const w = first.canvas.width, h = first.canvas.height;
     // Keep about 600 MB of decoded frames so stepping back is instant.
     vid = { name: file.name, input, ts, sink, w, h, cache: new Map(), cap: clamp(Math.floor(6e8 / (w * h * 4)), 12, 120), stream: null };
+    trim = { s: 0, e: ts.length - 1 };
     const fps = Timing.fps(ts), odd = Timing.isVariable(ts);
     $('meta').textContent = `${file.name} · ${w} × ${h} · ${odd ? 'variable, average ' : ''}${fps.toFixed(2)} fps · ${ts.length} frames`;
     const notes = [];
-    if (fps && fps < 61) notes.push(`This file plays at ${fps.toFixed(0)} fps. If it is already in slow motion, enter the capture rate below or the times will be wrong.`);
+    if (fps && fps < 45) notes.push(`This file plays at ${fps.toFixed(0)} fps. If it is already in slow motion, enter the capture rate below or the times will be wrong.`);
     if (odd) notes.push('Frame gaps vary. Times use each frame’s own timestamp.');
     $('note').textContent = notes.join(' '); $('note').hidden = !notes.length;
     $('drop').hidden = true;
@@ -242,7 +264,10 @@ function draw() {
   const k = Math.min(W / vid.w, H / vid.h) * zoom;
   ctx.imageSmoothingEnabled = k * dpr < 2;
   ctx.drawImage(vid.pic, W / 2 + panX - vid.w * k / 2, H / 2 + panY - vid.h * k / 2, vid.w * k, vid.h * k);
+  const watch = watchNow();
+  if (watch) Exporter.drawWatch(ctx, W / 2 + panX - vid.w * k / 2, H / 2 + panY - vid.h * k / 2, vid.w * k, vid.h * k, vid.ts, shown, watch);
 }
+const watchNow = () => $('watch').checked && marks.a !== null && marks.b !== null ? { ...marks, rate: rate(), pos: $('where').value } : null;
 const pct = i => vid && vid.ts.length > 1 ? i / (vid.ts.length - 1) * 100 : 0;
 function position() {
   $('head').style.left = pct(Math.max(shown, 0)) + '%';
@@ -269,6 +294,13 @@ function refresh() {
     $('delta').textContent = '– ms'; $('detail').textContent = a === b ? 'Mark a start and an end frame.' : `Now mark the ${a === null ? 'start' : 'end'} frame.`;
   }
   $('save').disabled = !both; $('clear').disabled = a === null && b === null;
+  const cut = vid && (trim.s > 0 || trim.e < vid.ts.length - 1);
+  $('cutL').style.width = pct(trim.s) + '%'; $('cutR').style.width = vid ? 100 - pct(trim.e) + '%' : 0;
+  for (const id of ['trimS', 'trimE', 'go']) $(id).disabled = !vid || !!job;
+  $('untrim').disabled = !cut || !!job;
+  $('watch').disabled = $('where').disabled = !both;
+  if (!both) $('watch').checked = false;
+  $('trimmed').textContent = !vid ? '' : cut ? `Frames ${trim.s + 1} to ${trim.e + 1} · ${(vid.ts[trim.e] - vid.ts[trim.s]).toFixed(2)} s` : 'Whole video';
   $('saved').hidden = !saved.length;
   $('list').replaceChildren(...saved.map((s, n) => {
     const li = document.createElement('li'), name = document.createElement('input'), go = document.createElement('button'), del = document.createElement('button');
@@ -278,7 +310,7 @@ function refresh() {
     del.textContent = '×'; del.setAttribute('aria-label', `Delete ${s.name}`); del.onclick = () => { saved.splice(n, 1); refresh(); };
     li.append(name, go, del); return li;
   }));
-  position();
+  draw(); position();
 }
 const until = async i => { while (vid && want === i && shown !== i) await new Promise(r => setTimeout(r, 10)); };
 
@@ -313,6 +345,52 @@ function play() {
 }
 const step = n => { if (playing) { stop(); want = Math.max(shown, 0); } seek(want + n); };
 
+function setTrim(k) {
+  if (!vid || shown < 0 || job) return;
+  trim[k] = shown;
+  if (trim.s > trim.e) { if (k === 's') trim.e = vid.ts.length - 1; else trim.s = 0; }
+  refresh();
+}
+async function exportVideo() {
+  if (!vid || job) return;
+  stop();
+  const v = vid, watch = watchNow(), { s, e } = trim;
+  const name = v.name.replace(/\.[^.]*$/, '') + (watch ? ' - stopwatch' : ' - trimmed') + '.mp4';
+  let handle = null, file = null, target;
+  if (window.showSaveFilePicker) {
+    try { handle = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }] }); }
+    catch (err) { if (err.name === 'AbortError') return; }
+  }
+  if (v !== vid || job) return;
+  const me = job = new AbortController(), say = t => { $('result').textContent = t; };
+  say(''); $('working').hidden = false; $('prog').value = 0; refresh();
+  try {
+    if (handle) {
+      file = await handle.createWritable();
+      // Not closed by the muxer: the file is only kept once the export is checked.
+      target = new Mediabunny.StreamTarget(new WritableStream({ write: c => file.write(c) }), { chunked: true });
+    } else target = new Mediabunny.BufferTarget();
+    const r = await Exporter.run({ ...v, s, e, watch, target, signal: me.signal, progress: (n, all) => { $('prog').max = all; $('prog').value = n; } });
+    if (handle) { await file.close(); file = null; }
+    else {
+      const url = URL.createObjectURL(new Blob([target.buffer], { type: 'video/mp4' })), a = document.createElement('a');
+      a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+    say(`Exported all ${e - s + 1} frames at the original timing.${r.skipped.length ? ` Audio left out: MP4 cannot hold ${r.skipped.join(', ')}.` : ''}`);
+  } catch (err) {
+    if (err.name !== 'AbortError') console.error(err);
+    await file?.abort().catch(() => {});
+    // The save dialog creates an empty file. Remove it, never a file with content.
+    try { if (handle && !(await handle.getFile()).size) await handle.remove(); } catch {}
+    say(err.name === 'AbortError' ? 'Export cancelled.' : `Export failed: ${err.message}`);
+  } finally { job = null; $('working').hidden = true; refresh(); }
+}
+
+for (const [k, t] of Object.entries(Exporter.POSITIONS)) $('where').add(new Option(t, k));
+$('trimS').onclick = () => setTrim('s'); $('trimE').onclick = () => setTrim('e');
+$('untrim').onclick = () => { trim = { s: 0, e: vid.ts.length - 1 }; refresh(); };
+$('watch').onchange = $('where').onchange = draw;
+$('go').onclick = exportVideo; $('cancel').onclick = () => job?.abort();
 $('open').onclick = $('open2').onclick = () => $('file').click();
 $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(f); };
 addEventListener('dragover', e => { e.preventDefault(); $('stage').classList.add('over'); });
@@ -333,14 +411,17 @@ $('copy').onclick = async () => {
   $('copy').textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(() => { $('copy').textContent = 'Copy as CSV'; }, 1500);
 };
 addEventListener('keydown', e => {
-  if (!vid || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input, select')) return;
+  if (!vid || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input:not([type=checkbox]), select')) return;
   const k = e.key.toLowerCase();
+  if (k === ' ' && e.target.type === 'checkbox') return;
   if (k === 'arrowleft') step(e.shiftKey ? -10 : -1);
   else if (k === 'arrowright') step(e.shiftKey ? 10 : 1);
   else if (k === 'home') { stop(); seek(0); }
   else if (k === 'end') { stop(); seek(vid.ts.length - 1); }
   else if (k === ' ') { if (!e.repeat) play(); }
   else if (k === 'a' || k === 'b') mark(k);
+  else if (k === 'i') setTrim('s');
+  else if (k === 'o') setTrim('e');
   else return;
   e.preventDefault();
 });

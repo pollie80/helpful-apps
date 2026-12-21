@@ -27,3 +27,11 @@ test('indexAt finds every frame', () => {
   for (const r of [undefined, 960]) ts.forEach((_, i) => assert.equal(T.indexAt(ts, T.time(ts, i, r), r), i));
   assert.equal(T.indexAt(ts, 99), 499);
 });
+test('stopwatch holds before the start and after the end', () => {
+  const ts = at(480, 240);
+  assert.deepEqual([0, 24, 48, 72, 400].map(i => T.clock(T.elapsed(ts, 24, 72, i))), ['0.000', '0.000', '0.100', '0.200', '0.200']);
+  assert.equal(T.clock(T.elapsed(at(300, 30), 0, 240, 240, 240)), '1.000');
+});
+test('clock rolls over to minutes', () => {
+  assert.equal(T.clock(59.9996), '1:00.000'); assert.equal(T.clock(65.4321), '1:05.432');
+});

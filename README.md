@@ -23,7 +23,7 @@ One folder per platform, one folder per app inside it. Every app has its own REA
 
 | App | What it is for |
 | --- | --- |
-| [frame-timer](web/frame-timer) | Measures the time between two moments in a high-frame-rate video, frame by frame. Opens straight from disk in Chrome or Edge, and the video never leaves your computer. |
+| [frame-timer](web/frame-timer) | Measures the time between two moments in a high-frame-rate video, frame by frame. Trims clips and burns in a stopwatch without dropping frames. Opens straight from disk in Chrome or Edge, and the video never leaves your computer. |
 
 ## skills
 

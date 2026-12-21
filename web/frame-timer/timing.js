@@ -43,5 +43,14 @@ const Timing = {
     }
     return lo;
   },
+  // Stopwatch reading at frame i for a run from frame a to frame b.
+  elapsed(ts, a, b, i, rate) {
+    return Timing.time(ts, Math.min(Math.max(i, a), b), rate) - Timing.time(ts, a, rate);
+  },
+  clock(s) {
+    const ms = Math.round(s * 1000), m = Math.floor(ms / 60000);
+    const sec = (ms % 60000 / 1000).toFixed(3);
+    return m ? `${m}:${sec.padStart(6, '0')}` : sec;
+  },
 };
 if (typeof module === 'object') module.exports = Timing;
