@@ -60,12 +60,22 @@ footer{padding:12px 16px;display:grid;gap:10px}
 .a{--c:var(--a)}.b{--c:var(--b)}
 .set{background:var(--c);border-color:var(--c);color:#111}.set:hover:not(:disabled){background:var(--c);filter:brightness(1.12)}
 #play{min-width:84px}
+@media(max-width:480px){#band b:nth-of-type(3){display:none}}
 @media(max-width:820px){html,body{height:auto}body{display:block}#stage{height:52vh;min-height:300px}#pos{margin:0}}
 dialog{width:min(620px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:20px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);overflow:auto}
 dialog::backdrop{background:#000a}
 dialog header{padding:0;justify-content:space-between;flex-wrap:nowrap}dialog h2{font-size:24px}dialog h3{font-size:18px;margin:20px 0 6px}
 dialog ul{list-style:disc;padding-left:20px}dialog li{display:list-item;border:0;padding:3px 0}
 dialog p{margin:8px 0}dialog a{color:var(--a)}
+#band{position:relative;margin:44px 0 30px}
+#bar2{display:flex;gap:2px;height:30px}#bar2 i:first-child{border-radius:6px 0 0 6px}#bar2 i:last-child{border-radius:0 6px 6px 0}
+#band b{position:absolute;top:34px;transform:translateX(-50%);font-weight:400;font-size:14px;color:var(--dim)}#band b:first-of-type{transform:none}
+#me{position:absolute;top:-6px;height:42px;min-width:3px;background:#fffa;border-inline:2px solid #fff;transform:translateX(-50%)}
+#me span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);white-space:nowrap;font-weight:600}
+#me.lo span{left:0;transform:none}#me.hi span{left:auto;right:0;transform:none}
+#bands{display:grid;gap:2px}
+#bands div{display:grid;grid-template-columns:14px 100px minmax(0,1fr);gap:10px;align-items:baseline;padding:5px 8px;border-radius:6px}
+#bands i{height:14px;border-radius:3px;align-self:center}#bands .you{background:var(--bg);font-weight:600}
 #scale{display:grid;gap:8px;margin:16px 0 0}
 #scale div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}
 #scale i{grid-column:1/-1;height:8px;border-radius:2px;background:#80868b}
@@ -142,6 +152,15 @@ dialog p{margin:8px 0}dialog a{color:var(--a)}
 </aside>
 <dialog id="guide" aria-labelledby="guideTitle">
   <header><h2 id="guideTitle">Reaction guide</h2><button id="guideClose">Close</button></header>
+  <h3>Enemy visible to enemy dead</h3>
+  <div id="band"><div id="bar2"></div><div id="me" hidden><span></span></div></div>
+  <div id="bands"></div>
+  <p><small>Rough estimates, not official figures. They assume one shot kills, at about 35 ms ping. One very fast kill does not prove cheating: sound, teammates’ calls and prefires all beat reactions.</small></p>
+  <ul>
+    <li>The kill shows only after the server confirms it, so your time includes roughly your ping. Mark your shot instead to leave that out.</li>
+    <li>Each extra Vandal bullet adds about 103 ms, before any correction to your aim.</li>
+  </ul>
+  <h3>For scale</h3>
   <div id="scale"></div>
   <h3>Reaction speed</h3>
   <ul>
@@ -160,7 +179,7 @@ dialog p{margin:8px 0}dialog a{color:var(--a)}
   <p><small>Server figures are from <a href="https://www.riotgames.com/en/news/peeking-valorants-netcode" target="_blank" rel="noopener">Riot’s 2020 netcode article</a> and may have changed since.</small></p>
   <h3>Timing your own clips</h3>
   <ul>
-    <li>Mark the first frame where any part of the enemy shows, then the first frame of your shot.</li>
+    <li>Mark the first frame where any part of the enemy shows. Then mark the frame they die, or the first frame of your shot to time only your reaction.</li>
     <li>A clip shows your screen, not the server. The enemy had already moved before you could see them.</li>
     <li>Your result includes mouse and game delay, but not monitor delay. The clip is saved before the picture reaches your monitor.</li>
     <li>One 60 fps clip is only good to ±17 ms. Average several fights before comparing.</li>
@@ -426,10 +445,44 @@ $('trimS').onclick = () => setTrim('s'); $('trimE').onclick = () => setTrim('e')
 $('untrim').onclick = () => { trim = { s: 0, e: vid.ts.length - 1 }; refresh(); };
 $('watch').onchange = $('where').onchange = draw;
 $('go').onclick = exportVideo; $('cancel').onclick = () => job?.abort();
+// [upper limit in ms, name, what it means, colour]
+const BANDS = [
+  [150, 'Not a reaction', 'Prefire, guess or outside info', '#b18cff'],
+  [200, 'Barely human', 'At the limit of human reaction', '#ff6b6b'],
+  [275, 'Extremely fast', 'Highlight-clip kill', '#ff9f4a'],
+  [375, 'Fast', 'Crosshair already placed well', '#f2d14b'],
+  [525, 'Typical', 'See, adjust, shoot', '#63c98a'],
+  [700, 'Slow', 'Surprised, or a big aim correction', '#6f9fd8'],
+];
+function drawBands(m) {
+  const top = BANDS.at(-1)[0], ms = m && Math.round(Math.abs(m.seconds) * 1e4) / 10;   // as displayed
+  const mine = m ? BANDS.findIndex(b => ms < b[0]) : -1, hit = m && mine < 0 ? BANDS.length - 1 : mine;
+  const el = (tag, text) => { const e = document.createElement(tag); if (text) e.textContent = text; return e; };
+  $('bar2').replaceChildren(...BANDS.map((b, n) => {
+    const i = el('i'); i.style.cssText = `flex:${b[0] - (n ? BANDS[n - 1][0] : 0)} 0 0;background:${b[3]}`; return i;
+  }));
+  for (const old of $('band').querySelectorAll('b')) old.remove();
+  for (const v of [0, ...BANDS.slice(0, -1).map(b => b[0])]) { const b = el('b', String(v)); b.style.left = v / top * 100 + '%'; $('band').append(b); }
+  $('bands').replaceChildren(...BANDS.map((b, n) => {
+    const d = el('div'), i = el('i'), from = n ? BANDS[n - 1][0] : 0;
+    i.style.background = b[3]; if (n === hit) d.className = 'you';
+    d.append(i, el('span', n === 0 ? `under ${b[0]} ms` : n === BANDS.length - 1 ? `${from} ms +` : `${from}–${b[0]} ms`), el('span', `${b[1]}. ${b[2]}.`)); return d;
+  }));
+  $('me').hidden = !m;
+  if (m) {
+    const at = Math.min(ms / top, 1);
+    // The marker is as wide as the error margin.
+    $('me').style.left = at * 100 + '%'; $('me').style.width = Math.min(m.error * 2000 / top * 100, 20) + '%';
+    $('me').className = at < 0.15 ? 'lo' : at > 0.85 ? 'hi' : '';
+    $('me').firstChild.textContent = `You: ${fmt(ms / 1000)}`;
+  }
+}
 $('guideBtn').onclick = () => {
   stop();
+  const mine = vid && marks.a !== null && marks.b !== null ? Timing.measure(vid.ts, marks.a, marks.b, rate()) : null;
+  drawBands(mine);
   const rows = [['One server tick', 7.8], ['One frame at 60 fps', 16.7], ['Riot’s target ping', 35], ['Peeker’s advantage at 144 fps', 71], ['Peeker’s advantage at 60 fps', 101], ['Median click test', 273]];
-  if (vid && marks.a !== null && marks.b !== null) rows.push(['Your measurement', Math.abs(Timing.measure(vid.ts, marks.a, marks.b, rate()).seconds) * 1000, true]);
+  if (mine) rows.push(['Your measurement', Math.abs(mine.seconds) * 1000, true]);
   rows.sort((x, y) => x[1] - y[1]);
   // A long measurement must not squash the references, so its bar stops at the edge.
   const top = Math.min(Math.max(...rows.map(x => x[1])), 600);
