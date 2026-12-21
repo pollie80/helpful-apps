@@ -1,0 +1,42 @@
+# frame-timer
+
+Measure the time between two moments in a high-frame-rate video. Open a clip, step to the start
+frame, mark it, step to the end frame, mark it, and read the time in milliseconds.
+
+## Run it
+
+Open `index.html` in a current version of Chrome or Edge. There is nothing to install, and the
+video is never uploaded.
+
+## Use it
+
+1. Drop in an MP4, MOV, WebM or MKV.
+2. Find the start moment and press `A`. Find the end moment and press `B`.
+3. Read the time, its error margin and the frame count. Save it to keep a list and copy it as CSV.
+
+| Key | Does |
+| --- | --- |
+| Left / Right | Step 1 frame (with Shift, 10 frames) |
+| Space | Play or pause, from real time down to 1/100 speed |
+| Home / End | First or last frame |
+| A / B | Mark start or end |
+
+Scroll to zoom the picture, drag to move it, double-click to reset.
+
+## Accuracy
+
+- Times come from the timestamp of each frame in the file, so variable-frame-rate clips work.
+- The error is one frame gap either way: 4.2 ms at 240 fps, 8.3 ms at 120 fps.
+- Some phones save slow motion as an ordinary 30 fps file. Enter the camera's capture rate under
+  **Recorded at**, or the times will be too long. The whole marked section must be in slow motion.
+
+## Limits
+
+- Playable codecs depend on the browser. HEVC, the iPhone default, needs hardware support.
+
+## Development
+
+`node --test timing.test.js` runs the timing tests.
+
+`vendor/mediabunny.min.js` is [Mediabunny](https://mediabunny.dev) 1.66.8, unmodified, under the
+MPL-2.0 (`vendor/mediabunny-LICENSE`). It reads the video files.

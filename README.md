@@ -19,6 +19,12 @@ One folder per platform, one folder per app inside it. Every app has its own REA
 | --- | --- |
 | [claude-usage-bar](apple/claude-usage-bar) | Your Claude subscription usage in the macOS menu bar as a live percentage. Reads the real numbers from the same endpoint Claude Code's `/usage` panel uses, rather than estimating from local logs, and lets you pick which limit window the number tracks. |
 
+## web
+
+| App | What it is for |
+| --- | --- |
+| [frame-timer](web/frame-timer) | Measures the time between two moments in a high-frame-rate video, frame by frame. Opens straight from disk in Chrome or Edge, and the video never leaves your computer. |
+
 ## skills
 
 Procedures rather than programs - see [skills/](skills).

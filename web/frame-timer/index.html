@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Frame timer</title>
+<style>
+:root{color-scheme:dark;--bg:#202224;--panel:#2b2e31;--line:#45494d;--ink:#f1f2f2;--dim:#b3b8bc;--a:#5cc8f2;--b:#ff8069}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) 320px}
+button,input,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 14px}
+button{cursor:pointer}button:hover:not(:disabled){background:#383c40}
+button:disabled,input:disabled,select:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:10px 16px}
+h1{font-size:20px;margin:0}
+#meta{flex:1 1 200px;color:var(--dim);overflow-wrap:anywhere}
+#stage{position:relative;background:#0c0d0e;overflow:hidden}
+#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#view.pan{cursor:grabbing}
+#drop{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:16px;text-align:center}
+#drop p{margin:0;max-width:44ch;color:var(--dim)}#drop strong{font-size:32px;line-height:1.1}
+.over{box-shadow:inset 0 0 0 4px var(--a)}
+#busy{position:absolute;left:12px;bottom:12px;background:#000b;padding:4px 10px;border-radius:4px}
+#drop button{background:var(--ink);color:#17191a;border-color:var(--ink)}
+aside{grid-row:2/4;grid-column:2;overflow:auto;padding:16px;background:var(--panel);display:flex;flex-direction:column;gap:16px}
+aside input{background:var(--bg)}aside button{background:#383c40}aside button:hover:not(:disabled){background:#464b50}
+#delta{font-size:48px;line-height:1.05;margin:0}
+#detail{margin:4px 0 0;color:var(--dim);min-height:2.8em}
+.marks{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mark{padding:0;display:flex;flex-direction:column;text-align:left;overflow:hidden;border-top:4px solid var(--c)}
+.mark canvas{width:100%;aspect-ratio:16/9;background:#0c0d0e;display:block}
+.mark span{padding:6px 10px;font-size:14px}
+label{display:grid;gap:6px}small{font-size:14px;color:var(--dim)}
+#note{margin:0;padding:10px 12px;background:var(--ink);color:#17191a;border-radius:6px;font-size:15px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+li button{padding:0 10px}
+footer{padding:12px 16px;display:grid;gap:10px}
+#bar{position:relative;height:44px;cursor:pointer;touch-action:none;margin:0 6px}
+#bar::before{content:"";position:absolute;inset:18px 0;background:var(--line);border-radius:4px}
+#span{position:absolute;top:18px;height:8px;background:var(--ink)}
+.pin{position:absolute;top:8px;width:4px;height:28px;margin-left:-2px;background:var(--c)}
+#head{position:absolute;top:2px;width:2px;height:40px;margin-left:-1px;background:#fff}
+#head::after{content:"";position:absolute;left:-6px;top:0;width:14px;height:10px;border-radius:3px;background:#fff}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools label{display:flex;align-items:center;gap:8px}
+#pos{margin-left:auto;text-align:right}
+.a{--c:var(--a)}.b{--c:var(--b)}
+.set{background:var(--c);border-color:var(--c);color:#111}.set:hover:not(:disabled){background:var(--c);filter:brightness(1.12)}
+#play{min-width:84px}
+@media(max-width:820px){html,body{height:auto}body{display:block}#stage{height:52vh;min-height:300px}#pos{margin:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Frame timer</h1>
+  <div id="meta">Video stays on this computer.</div>
+  <button id="open">Open video</button>
+  <input id="file" type="file" accept="video/*,.mkv,.mov" hidden>
+</header>
+<main id="stage">
+  <canvas id="view" aria-label="Current video frame"></canvas>
+  <div id="drop">
+    <strong>Drop a video here</strong>
+    <p>MP4, MOV, WebM or MKV. Mark a start frame and an end frame to get the time between them.</p>
+    <p id="error" role="alert"></p>
+    <button id="open2">Choose a file</button>
+  </div>
+  <div id="busy" hidden>Loading frame</div>
+</main>
+<footer>
+  <div id="bar" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="1">
+    <div id="span"></div><div id="pinA" class="pin a" hidden></div><div id="pinB" class="pin b" hidden></div><div id="head"></div>
+  </div>
+  <div class="tools">
+    <button data-step="-10" title="Shift + Left" aria-label="Back 10 frames">−10</button>
+    <button data-step="-1" title="Left arrow" aria-label="Back 1 frame">−1</button>
+    <button id="play" title="Space">Play</button>
+    <button data-step="1" title="Right arrow" aria-label="Forward 1 frame">+1</button>
+    <button data-step="10" title="Shift + Right" aria-label="Forward 10 frames">+10</button>
+    <label>Speed <select id="speed">
+      <option value="1">Real time</option><option value=".5">1/2</option><option value=".25">1/4</option>
+      <option value=".125" selected>1/8</option><option value=".0625">1/16</option><option value=".03125">1/32</option><option value=".01">1/100</option>
+    </select></label>
+  </div>
+  <div class="tools">
+    <button id="setA" class="set a" title="A key">Mark start (A)</button>
+    <button id="setB" class="set b" title="B key">Mark end (B)</button>
+    <div id="pos"></div>
+  </div>
+</footer>
+<aside>
+  <div aria-live="polite"><p id="delta">– ms</p><p id="detail">Mark a start and an end frame.</p></div>
+  <div class="marks">
+    <button id="goA" class="mark a" disabled><canvas width="320" height="180"></canvas><span>Start not set</span></button>
+    <button id="goB" class="mark b" disabled><canvas width="320" height="180"></canvas><span>End not set</span></button>
+  </div>
+  <div class="row"><button id="save">Save</button><button id="clear">Clear marks</button></div>
+  <p id="note" hidden></p>
+  <label>Recorded at (fps)
+    <input id="rate" type="number" min="1" max="1000000" step="any" placeholder="Use file timing">
+    <small>Leave empty unless the video is already in slow motion. Then enter the camera's capture rate, such as 240.</small>
+  </label>
+  <section id="saved" hidden>
+    <ul id="list"></ul>
+    <button id="copy">Copy as CSV</button>
+  </section>
+  <small>Arrow keys step 1 frame, Shift + arrows step 10. Space plays. Scroll to zoom the picture, drag to move it, double-click to reset.</small>
+</aside>
+<script src="vendor/mediabunny.min.js"></script>
+<script src="timing.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const view = $('view'), ctx = view.getContext('2d');
+let vid = null;      // {name, ts, sink, cache, cap, stream, w, h}
+let want = 0, shown = -1, pumping = false, loadId = 0;
+let marks = { a: null, b: null }, saved = [], playing = null;
+let zoom = 1, panX = 0, panY = 0;
+
+const rate = () => { const r = +$('rate').value; return r > 0 && isFinite(r) ? r : 0; };
+const fmt = s => {
+  const v = Math.abs(s), sign = s < 0 ? '−' : '';
+  return v < 1 ? `${sign}${(v * 1000).toFixed(1)} ms` : `${sign}${v.toFixed(4)} s`;
+};
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+async function load(file) {
+  const id = ++loadId;
+  stop();
+  if (vid) { vid.stream?.iter.return(); vid.input.dispose(); }
+  vid = null; shown = -1; want = 0; marks = { a: null, b: null }; saved = []; $('rate').value = '';
+  zoom = 1; panX = panY = 0;
+  $('drop').hidden = false; $('error').textContent = 'Reading frame times…'; $('note').hidden = true;
+  $('meta').textContent = file.name;
+  draw(); refresh();
+  let input;
+  try {
+    if (!window.VideoDecoder) throw Error('This browser cannot decode single frames. Use a current version of Chrome or Edge.');
+    input = new Mediabunny.Input({ source: new Mediabunny.BlobSource(file), formats: Mediabunny.ALL_FORMATS });
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) throw Error('No video track in this file.');
+    if (!await track.canDecode()) throw Error(`This browser cannot decode ${await track.getCodec() || 'this codec'}. Convert the video to H.264, keeping its frame rate, and open it again.`);
+    const ts = [];
+    for await (const p of new Mediabunny.EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
+      if (id !== loadId) { input.dispose(); return; }
+      if (p.timestamp + p.duration > 0) ts.push(p.timestamp);
+      if (ts.length % 5000 === 0) $('error').textContent = `Reading frame times… ${ts.length}`;
+    }
+    if (!ts.length) throw Error('No frames in this video.');
+    ts.sort((x, y) => x - y);   // packets come in decode order
+    const sink = new Mediabunny.CanvasSink(track, { poolSize: 0 });
+    const first = await sink.getCanvas(Math.max(ts[0], 0));
+    if (id !== loadId) { input.dispose(); return; }
+    if (!first) throw Error('The first frame could not be decoded.');
+    const w = first.canvas.width, h = first.canvas.height;
+    // Keep about 600 MB of decoded frames so stepping back is instant.
+    vid = { name: file.name, input, ts, sink, w, h, cache: new Map(), cap: clamp(Math.floor(6e8 / (w * h * 4)), 12, 120), stream: null };
+    const fps = Timing.fps(ts), odd = Timing.isVariable(ts);
+    $('meta').textContent = `${file.name} · ${w} × ${h} · ${odd ? 'variable, average ' : ''}${fps.toFixed(2)} fps · ${ts.length} frames`;
+    const notes = [];
+    if (fps && fps < 61) notes.push(`This file plays at ${fps.toFixed(0)} fps. If it is already in slow motion, enter the capture rate below or the times will be wrong.`);
+    if (odd) notes.push('Frame gaps vary. Times use each frame’s own timestamp.');
+    $('note').textContent = notes.join(' '); $('note').hidden = !notes.length;
+    $('drop').hidden = true;
+    refresh(); seek(0);
+  } catch (e) {
+    input?.dispose();
+    if (id !== loadId) return;
+    console.error(e);
+    $('drop').hidden = false; $('error').textContent = e.message;
+  }
+}
+
+// Returns the decoded picture for frame i. One forward decode stream stays
+// open, so playing and stepping forward never restart from a keyframe.
+async function frame(v, i) {
+  const hit = v.cache.get(i);
+  if (hit) { v.cache.delete(i); v.cache.set(i, hit); return hit; }
+  if (!v.stream || v.stream.next > i || i - v.stream.next > 120) {
+    v.stream?.iter.return();
+    // Going backwards: decode the run-up too, so the next steps back are cached.
+    const back = i < shown && shown - i < 60 ? Math.floor(v.cap / 2) : 0;
+    const from = Math.max(0, i - back);
+    v.stream = { iter: v.sink.canvases(v.ts[from]), next: from };
+  }
+  const s = v.stream;
+  for (;;) {
+    const { value, done } = await s.iter.next();
+    if (done) { v.stream = null; return null; }
+    // Match on timestamp, not on count, in case the decoder drops a frame.
+    const k = Timing.indexAt(v.ts, value.timestamp - v.ts[0]);
+    s.next = k + 1;
+    v.cache.set(k, value.canvas);
+    while (v.cache.size > v.cap) v.cache.delete(v.cache.keys().next().value);
+    if (k >= i) return k === i ? value.canvas : null;
+  }
+}
+
+function seek(i) {
+  if (!vid) return;
+  want = clamp(i, 0, vid.ts.length - 1);
+  pump();
+}
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  const busy = setTimeout(() => { $('busy').hidden = false; }, 250);
+  let v;
+  try {
+    while (vid && shown !== want) {
+      v = vid;
+      const i = want;
+      let pic;
+      try { pic = await frame(v, i); } catch (e) { if (v === vid) throw e; }
+      if (v !== vid) continue;   // another video was opened meanwhile
+      if (!pic) {
+        stop();
+        if (want === i) { want = Math.max(shown, 0); $('note').textContent = `Frame ${i + 1} could not be decoded.`; $('note').hidden = false; break; }
+        continue;
+      }
+      shown = i; v.pic = pic;
+      draw(); position();
+    }
+  } catch (e) {
+    console.error(e); stop();
+    if (vid) { vid.stream = null; want = Math.max(shown, 0); }
+    $('note').textContent = `Decoding failed: ${e.message}`; $('note').hidden = false;
+  } finally { clearTimeout(busy); $('busy').hidden = true; pumping = false; }
+}
+
+function draw() {
+  const dpr = devicePixelRatio, W = view.clientWidth, H = view.clientHeight;
+  if (view.width !== Math.round(W * dpr) || view.height !== Math.round(H * dpr)) { view.width = Math.round(W * dpr); view.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (!vid?.pic) return;
+  const k = Math.min(W / vid.w, H / vid.h) * zoom;
+  ctx.imageSmoothingEnabled = k * dpr < 2;
+  ctx.drawImage(vid.pic, W / 2 + panX - vid.w * k / 2, H / 2 + panY - vid.h * k / 2, vid.w * k, vid.h * k);
+}
+const pct = i => vid && vid.ts.length > 1 ? i / (vid.ts.length - 1) * 100 : 0;
+function position() {
+  $('head').style.left = pct(Math.max(shown, 0)) + '%';
+  const bar = $('bar'), n = vid ? vid.ts.length : 0;
+  bar.setAttribute('aria-valuemax', n || 1); bar.setAttribute('aria-valuenow', shown + 1);
+  $('pos').textContent = shown < 0 || !vid ? '' : `Frame ${shown + 1} of ${n} · ${fmt(Timing.time(vid.ts, shown, rate()))}`;
+}
+function refresh() {
+  const { a, b } = marks, both = a !== null && b !== null;
+  for (const el of document.querySelectorAll('footer button, footer select, #rate')) el.disabled = !vid;
+  for (const [m, i, word] of [['A', a, 'Start'], ['B', b, 'End']]) {
+    $('go' + m).disabled = $('pin' + m).hidden = i === null;
+    if (i !== null) $('pin' + m).style.left = pct(i) + '%';
+    else { const c = $('go' + m).querySelector('canvas'); c.width = c.width; }
+    $('go' + m).querySelector('span').textContent = i === null ? `${word} not set` : `${word}: frame ${i + 1}`;
+  }
+  $('span').hidden = !both;
+  if (both) {
+    $('span').style.left = pct(Math.min(a, b)) + '%'; $('span').style.width = Math.abs(pct(b) - pct(a)) + '%';
+    const m = Timing.measure(vid.ts, a, b, rate());
+    $('delta').textContent = fmt(m.seconds);
+    $('detail').textContent = `±${(m.error * 1000).toFixed(1)} ms · ${Math.abs(m.frames)} frame${Math.abs(m.frames) === 1 ? '' : 's'}${m.frames < 0 ? ' · end is before start' : ''}`;
+  } else {
+    $('delta').textContent = '– ms'; $('detail').textContent = a === b ? 'Mark a start and an end frame.' : `Now mark the ${a === null ? 'start' : 'end'} frame.`;
+  }
+  $('save').disabled = !both; $('clear').disabled = a === null && b === null;
+  $('saved').hidden = !saved.length;
+  $('list').replaceChildren(...saved.map((s, n) => {
+    const li = document.createElement('li'), name = document.createElement('input'), go = document.createElement('button'), del = document.createElement('button');
+    name.value = s.name; name.setAttribute('aria-label', 'Measurement name'); name.oninput = () => { s.name = name.value; };
+    go.textContent = fmt(Timing.measure(vid.ts, s.a, s.b, rate()).seconds); go.title = 'Show these marks again';
+    go.onclick = async () => { stop(); for (const k of ['b', 'a']) { seek(s[k]); await until(s[k]); if (shown === s[k]) mark(k); } };
+    del.textContent = '×'; del.setAttribute('aria-label', `Delete ${s.name}`); del.onclick = () => { saved.splice(n, 1); refresh(); };
+    li.append(name, go, del); return li;
+  }));
+  position();
+}
+const until = async i => { while (vid && want === i && shown !== i) await new Promise(r => setTimeout(r, 10)); };
+
+// Marks take the frame on screen, never one still being decoded.
+function mark(k) {
+  if (!vid || shown < 0) return;
+  marks[k] = shown;
+  const c = $('go' + k.toUpperCase()).querySelector('canvas'), g = c.getContext('2d');
+  c.width = c.width;
+  const s = Math.min(c.width / view.width, c.height / view.height);
+  g.drawImage(view, (c.width - view.width * s) / 2, (c.height - view.height * s) / 2, view.width * s, view.height * s);
+  refresh();
+}
+
+function stop() { if (playing) cancelAnimationFrame(playing.raf); playing = null; $('play').textContent = 'Play'; }
+function play() {
+  if (!vid) return;
+  if (playing) { want = Math.max(shown, 0); return stop(); }
+  if (shown >= vid.ts.length - 1) seek(0);
+  const p = playing = { t: Timing.time(vid.ts, want, rate()), last: performance.now(), raf: 0 };
+  $('play').textContent = 'Pause';
+  const tick = now => {
+    if (playing !== p) return;
+    // A long decode stall pauses the clock instead of skipping ahead.
+    p.t += Math.min(Math.max(now - p.last, 0), 100) / 1000 * $('speed').value; p.last = now;
+    const i = Timing.indexAt(vid.ts, p.t, rate());
+    if (i !== want) seek(i);
+    if (i >= vid.ts.length - 1) return stop();
+    p.raf = requestAnimationFrame(tick);
+  };
+  p.raf = requestAnimationFrame(tick);
+}
+const step = n => { if (playing) { stop(); want = Math.max(shown, 0); } seek(want + n); };
+
+$('open').onclick = $('open2').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(f); };
+addEventListener('dragover', e => { e.preventDefault(); $('stage').classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('stage').classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); $('stage').classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) load(f); });
+for (const b of document.querySelectorAll('[data-step]')) b.onclick = () => step(+b.dataset.step);
+$('play').onclick = play;
+$('setA').onclick = () => mark('a'); $('setB').onclick = () => mark('b');
+$('goA').onclick = () => { stop(); seek(marks.a); }; $('goB').onclick = () => { stop(); seek(marks.b); };
+$('clear').onclick = () => { marks = { a: null, b: null }; refresh(); };
+$('save').onclick = () => { saved.push({ name: `Measurement ${saved.length + 1}`, ...marks }); refresh(); };
+$('rate').oninput = () => { stop(); refresh(); };
+$('copy').onclick = async () => {
+  const q = s => `"${s.replaceAll('"', '""')}"`;
+  const rows = saved.map(s => { const m = Timing.measure(vid.ts, s.a, s.b, rate()); return [q(s.name), s.a + 1, s.b + 1, m.frames, (m.seconds * 1000).toFixed(3), (m.error * 1000).toFixed(3)].join(','); });
+  let ok = true;
+  try { await navigator.clipboard.writeText(['name,start_frame,end_frame,frames,ms,error_ms', ...rows].join('\n')); } catch { ok = false; }
+  $('copy').textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(() => { $('copy').textContent = 'Copy as CSV'; }, 1500);
+};
+addEventListener('keydown', e => {
+  if (!vid || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input, select')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft') step(e.shiftKey ? -10 : -1);
+  else if (k === 'arrowright') step(e.shiftKey ? 10 : 1);
+  else if (k === 'home') { stop(); seek(0); }
+  else if (k === 'end') { stop(); seek(vid.ts.length - 1); }
+  else if (k === ' ') { if (!e.repeat) play(); }
+  else if (k === 'a' || k === 'b') mark(k);
+  else return;
+  e.preventDefault();
+});
+// Space on a focused button would also click it.
+addEventListener('keyup', e => { if (vid && e.key === ' ' && e.target.matches('button')) e.preventDefault(); });
+
+const scrub = e => { const r = $('bar').getBoundingClientRect(); seek(Math.round((e.clientX - r.left) / r.width * (vid.ts.length - 1))); };
+$('bar').onpointerdown = e => { if (!vid) return; stop(); $('bar').setPointerCapture(e.pointerId); scrub(e); };
+$('bar').onpointermove = e => { if (vid && $('bar').hasPointerCapture(e.pointerId)) scrub(e); };
+view.addEventListener('wheel', e => {
+  if (!vid) return;
+  e.preventDefault();
+  const r = view.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+  const z = clamp(zoom * Math.exp(-e.deltaY * 0.0015), 1, 40), f = z / zoom;
+  panX = x - (x - panX) * f; panY = y - (y - panY) * f; zoom = z;
+  if (z === 1) panX = panY = 0;
+  draw();
+}, { passive: false });
+view.onpointerdown = e => { view.setPointerCapture(e.pointerId); view.classList.add('pan'); };
+view.onpointermove = e => { if (view.hasPointerCapture(e.pointerId)) { panX += e.movementX; panY += e.movementY; draw(); } };
+view.onlostpointercapture = () => view.classList.remove('pan');
+view.ondblclick = () => { zoom = 1; panX = panY = 0; draw(); };
+const ro = new ResizeObserver(draw); ro.observe(view);
+refresh();
+window.frameTimer = { load, seek, until, state: () => ({ shown, want, marks, vid, playing: !!playing }) };   // for tests
+}
+</script>
+</body>
+</html>
