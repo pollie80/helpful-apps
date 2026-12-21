@@ -5,7 +5,7 @@ frame, mark it, step to the end frame, mark it, and read the time in millisecond
 
 ## Run it
 
-Open `index.html` in a current version of Chrome or Edge. There is nothing to install, and the
+Use it at <https://pollie80.github.io/helpful-apps/frame-timer/>, or open `index.html` in a current version of Chrome or Edge. There is nothing to install, and the
 video is never uploaded.
 
 ## Use it

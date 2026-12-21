@@ -21,6 +21,8 @@ One folder per platform, one folder per app inside it. Every app has its own REA
 
 ## web
 
+Open these in the browser at <https://pollie80.github.io/helpful-apps/>, or straight from disk.
+
 | App | What it is for |
 | --- | --- |
 | [frame-timer](web/frame-timer) | Measures the time between two moments in a high-frame-rate video, frame by frame. Trims clips and burns in a stopwatch without dropping frames. Opens straight from disk in Chrome or Edge, and the video never leaves your computer. |
