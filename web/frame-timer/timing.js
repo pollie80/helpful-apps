@@ -1,6 +1,31 @@
 'use strict';
 // Pure timing maths, shared by the page and timing.test.js.
 const Timing = {
+  // Rough reaction bands for enemy visible to enemy dead, see the guide in index.html.
+  // [upper limit in ms, name, what it means, colour]
+  BANDS: [
+    [150, 'Not a reaction', 'Prefire, guess or outside info', '#b18cff'],
+    [200, 'Barely human', 'At the limit of human reaction', '#ff6b6b'],
+    [275, 'Extremely fast', 'Highlight-clip kill', '#ff9f4a'],
+    [375, 'Fast', 'Crosshair already placed well', '#f2d14b'],
+    [525, 'Typical', 'See, adjust, shoot', '#63c98a'],
+    [700, 'Slow', 'Surprised, or a big aim correction', '#6f9fd8'],
+  ],
+  // How far the limits move, in ms, for what the clip shows. All assume 35 ms ping.
+  // kill:  reaction + your ping, because the server confirms the kill.
+  // held:  the enemy swung and killed you. Their swing and their shot reach you
+  //        equally late, so the delay cancels: 35 less than a kill.
+  // swung: you swung and died. They see you about 71 ms late (Riot's figure at
+  //        144 fps) and their shot takes about 35 ms to reach you: 105 in all.
+  SHIFT: { kill: 0, held: -35, swung: 70 },
+  bandsFor(mode) {
+    return Timing.BANDS.map(([limit, ...rest]) => [limit + Timing.SHIFT[mode], ...rest]);
+  },
+  // Rounded as displayed, so 150.0 ms never lands in the band below it.
+  bandIndex(seconds, mode = 'kill') {
+    const ms = Math.round(Math.abs(seconds) * 1e4) / 10, n = Timing.bandsFor(mode).findIndex(b => ms < b[0]);
+    return n < 0 ? Timing.BANDS.length - 1 : n;
+  },
   // Average rate. Containers such as WebM round each timestamp to 1 ms, so a
   // single frame interval is not a reliable rate, but the average is.
   fps(ts) {

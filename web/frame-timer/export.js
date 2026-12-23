@@ -3,11 +3,14 @@
 const Exporter = {
   POSITIONS: { bl: 'Bottom left', bc: 'Bottom centre', br: 'Bottom right', ml: 'Middle left', mr: 'Middle right', tl: 'Top left', tc: 'Top centre', tr: 'Top right' },
 
-  // watch: {a, b, rate, pos}. Holds 0 before the first mark and the final time after the second.
+  // watch: {a, b, rate, pos, bands}. bands is a Timing.SHIFT mode, or false for a plain clock.
+  // Holds 0 before the first mark and the final time after the second.
   drawWatch(g, x, y, w, h, ts, i, watch) {
     const a = Math.min(watch.a, watch.b), b = Math.max(watch.a, watch.b);
     const size = Math.min(w, h) * 0.075, pad = size * 0.35, margin = size * 0.6;
-    const text = Timing.clock(Timing.elapsed(ts, a, b, i, watch.rate));
+    const elapsed = Timing.elapsed(ts, a, b, i, watch.rate), text = Timing.clock(elapsed);
+    const running = i >= a && i < b;
+    const colour = i < a ? '#fff' : watch.bands ? Timing.BANDS[Timing.bandIndex(elapsed, watch.bands)][3] : running ? '#5cc8f2' : '#fff';
     g.save();
     g.font = `600 ${size}px Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -20,7 +23,9 @@ const Exporter = {
     const top = y + (v === 't' ? margin : v === 'b' ? h - bh - margin : (h - bh) / 2);
     g.fillStyle = 'rgba(12,13,14,.78)';
     g.beginPath(); g.roundRect(left, top, bw, bh, size * 0.16); g.fill();
-    g.fillStyle = i >= a && i < b ? '#5cc8f2' : '#fff';
+    // An outline marks the final time.
+    if (i >= b) { g.strokeStyle = colour; g.lineWidth = size * 0.07; g.stroke(); }
+    g.fillStyle = colour;
     left += pad;
     [...text].forEach((c, n) => { g.fillText(c, left + cells[n] / 2, top + bh * 0.54); left += cells[n]; });
     g.restore();

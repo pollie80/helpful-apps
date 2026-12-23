@@ -30,11 +30,15 @@ Scroll to zoom the picture, drag to move it, double-click to reset.
 
 **Export MP4** saves the trimmed part, or the whole video if no trim is set. With both
 marks set, it burns in a clock that starts at mark A and stops at mark B; untick **Stopwatch** to
-leave it out. The clock follows **Recorded at** if that is set.
+leave it out. The clock follows **Recorded at** if that is set. Its colour
+shows the reaction band the time falls in, as explained in the guide; untick **Colour by reaction
+speed** for a plain clock.
 
 - Every frame is kept with its original timing. The frame count is checked, and the export is
   discarded if any frame is missing.
 - The video is re-encoded so that cuts land on the exact frame. Audio is copied unchanged.
+- **What happened** shifts the reaction bands, because network delay adds to your own kills, mostly
+  cancels when an enemy swings you, and counts both ways when you swing them.
 
 ## Accuracy
 

@@ -26,7 +26,7 @@ h1{font-size:20px;margin:0}
 #busy{position:absolute;left:12px;bottom:12px;background:#000b;padding:4px 10px;border-radius:4px}
 #drop button{background:var(--ink);color:#17191a;border-color:var(--ink)}
 aside{grid-row:2/4;grid-column:2;overflow:auto;padding:16px;background:var(--panel);display:flex;flex-direction:column;gap:16px}
-aside input{background:var(--bg)}aside button{background:#383c40}aside button:hover:not(:disabled){background:#464b50}
+aside input,aside select,dialog select{background:var(--bg)}#guideMode{margin-top:16px}aside button{background:#383c40}aside button:hover:not(:disabled){background:#464b50}
 #delta{font-size:48px;line-height:1.05;margin:0}
 #detail{margin:4px 0 0;color:var(--dim);min-height:2.8em}
 .marks{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -127,6 +127,7 @@ dialog p{margin:8px 0}dialog a{color:var(--a)}
     <button id="goA" class="mark a" disabled><canvas width="320" height="180"></canvas><span>Start not set</span></button>
     <button id="goB" class="mark b" disabled><canvas width="320" height="180"></canvas><span>End not set</span></button>
   </div>
+  <label>What happened <select id="mode" class="mode" autocomplete="off"><option value="kill">I got the kill</option><option value="held">I died, they swung me</option><option value="swung">I died, I swung them</option></select></label>
   <div class="row"><button id="save">Save</button><button id="clear">Clear marks</button></div>
   <p id="note" hidden></p>
   <label>Recorded at (fps)
@@ -139,6 +140,7 @@ dialog p{margin:8px 0}dialog a{color:var(--a)}
     <p id="trimmed"></p>
     <button id="untrim">Use whole video</button>
     <label class="check"><input id="watch" type="checkbox" checked autocomplete="off"> Stopwatch from start mark to end mark</label>
+    <label class="check"><input id="bandsOn" type="checkbox" checked autocomplete="off"> Colour by reaction speed</label>
     <label>Stopwatch position <select id="where"></select></label>
     <button id="go">Export MP4</button>
     <div id="working" hidden><progress id="prog" aria-label="Export progress"></progress><button id="cancel">Cancel export</button></div>
@@ -152,12 +154,14 @@ dialog p{margin:8px 0}dialog a{color:var(--a)}
 </aside>
 <dialog id="guide" aria-labelledby="guideTitle">
   <header><h2 id="guideTitle">Reaction guide</h2><button id="guideClose">Close</button></header>
-  <h3>Enemy visible to enemy dead</h3>
+  <label id="guideMode">What happened <select id="mode2" class="mode" autocomplete="off"><option value="kill">I got the kill</option><option value="held">I died, they swung me</option><option value="swung">I died, I swung them</option></select></label>
+  <h3 id="bandTitle"></h3>
   <div id="band"><div id="bar2"></div><div id="me" hidden><span></span></div></div>
   <div id="bands"></div>
-  <p><small>Rough estimates, not official figures. They assume one shot kills, at about 35 ms ping. One very fast kill does not prove cheating: sound, teammates’ calls and prefires all beat reactions.</small></p>
+  <p>The stopwatch and your result use these colours. The stopwatch is white before the start mark, changes colour as the time passes each limit, then stops on its final colour with an outline. Timing something other than a reaction? Untick <strong>Colour by reaction speed</strong>.</p>
+  <p><small>Rough estimates, not official figures. They assume one shot kills, with both players at about 35 ms ping. One very fast kill does not prove cheating: sound, teammates’ calls and prefires all beat reactions.</small></p>
   <ul>
-    <li>The kill shows only after the server confirms it, so your time includes roughly your ping. Mark your shot instead to leave that out.</li>
+    <li id="modeNote"></li>
     <li>Each extra Vandal bullet adds about 103 ms, before any correction to your aim.</li>
   </ul>
   <h3>For scale</h3>
@@ -179,9 +183,9 @@ dialog p{margin:8px 0}dialog a{color:var(--a)}
   <p><small>Server figures are from <a href="https://www.riotgames.com/en/news/peeking-valorants-netcode" target="_blank" rel="noopener">Riot’s 2020 netcode article</a> and may have changed since.</small></p>
   <h3>Timing your own clips</h3>
   <ul>
-    <li>Mark the first frame where any part of the enemy shows. Then mark the frame they die, or the first frame of your shot to time only your reaction.</li>
+    <li>Mark the first frame where any part of the enemy shows. Then mark the frame where one of you dies. To time only your own reaction, mark the first frame of your shot instead.</li>
     <li>A clip shows your screen, not the server. The enemy had already moved before you could see them.</li>
-    <li>Your result includes mouse and game delay, but not monitor delay. The clip is saved before the picture reaches your monitor.</li>
+    <li>When you get the kill, the result includes mouse and game delay, but not monitor delay. The clip is saved before the picture reaches your monitor.</li>
     <li>One 60 fps clip is only good to ±17 ms. Average several fights before comparing.</li>
   </ul>
 </dialog>
@@ -322,7 +326,7 @@ function draw() {
   const watch = watchNow();
   if (watch) Exporter.drawWatch(ctx, W / 2 + panX - vid.w * k / 2, H / 2 + panY - vid.h * k / 2, vid.w * k, vid.h * k, vid.ts, shown, watch);
 }
-const watchNow = () => $('watch').checked && marks.a !== null && marks.b !== null ? { ...marks, rate: rate(), pos: $('where').value } : null;
+const watchNow = () => $('watch').checked && marks.a !== null && marks.b !== null ? { ...marks, rate: rate(), pos: $('where').value, bands: $('bandsOn').checked && $('mode').value } : null;
 const pct = i => vid && vid.ts.length > 1 ? i / (vid.ts.length - 1) * 100 : 0;
 function position() {
   $('head').style.left = pct(Math.max(shown, 0)) + '%';
@@ -344,23 +348,25 @@ function refresh() {
     $('span').style.left = pct(Math.min(a, b)) + '%'; $('span').style.width = Math.abs(pct(b) - pct(a)) + '%';
     const m = Timing.measure(vid.ts, a, b, rate());
     $('delta').textContent = fmt(m.seconds);
-    $('detail').textContent = `±${(m.error * 1000).toFixed(1)} ms · ${Math.abs(m.frames)} frame${Math.abs(m.frames) === 1 ? '' : 's'}${m.frames < 0 ? ' · end is before start' : ''}`;
+    const band = $('bandsOn').checked && Timing.BANDS[Timing.bandIndex(m.seconds, $('mode').value)];
+    $('delta').style.color = band ? band[3] : '';
+    $('detail').textContent = `${band ? band[1] + ' · ' : ''}±${(m.error * 1000).toFixed(1)} ms · ${Math.abs(m.frames)} frame${Math.abs(m.frames) === 1 ? '' : 's'}${m.frames < 0 ? ' · end is before start' : ''}`;
   } else {
-    $('delta').textContent = '– ms'; $('detail').textContent = a === b ? 'Mark a start and an end frame.' : `Now mark the ${a === null ? 'start' : 'end'} frame.`;
+    $('delta').textContent = '– ms'; $('delta').style.color = ''; $('detail').textContent = a === b ? 'Mark a start and an end frame.' : `Now mark the ${a === null ? 'start' : 'end'} frame.`;
   }
   $('save').disabled = !both; $('clear').disabled = a === null && b === null;
   const cut = vid && (trim.s > 0 || trim.e < vid.ts.length - 1);
   $('cutL').style.width = pct(trim.s) + '%'; $('cutR').style.width = vid ? 100 - pct(trim.e) + '%' : 0;
   for (const id of ['trimS', 'trimE', 'go']) $(id).disabled = !vid || !!job;
   $('untrim').disabled = !cut || !!job;
-  $('watch').disabled = $('where').disabled = !vid;
+  $('watch').disabled = $('bandsOn').disabled = $('where').disabled = !vid;
   $('trimmed').textContent = !vid ? '' : cut ? `Frames ${trim.s + 1} to ${trim.e + 1} · ${(vid.ts[trim.e] - vid.ts[trim.s]).toFixed(2)} s` : 'Whole video';
   $('saved').hidden = !saved.length;
   $('list').replaceChildren(...saved.map((s, n) => {
     const li = document.createElement('li'), name = document.createElement('input'), go = document.createElement('button'), del = document.createElement('button');
     name.value = s.name; name.setAttribute('aria-label', 'Measurement name'); name.oninput = () => { s.name = name.value; };
     go.textContent = fmt(Timing.measure(vid.ts, s.a, s.b, rate()).seconds); go.title = 'Show these marks again';
-    go.onclick = async () => { stop(); for (const k of ['b', 'a']) { seek(s[k]); await until(s[k]); if (shown === s[k]) mark(k); } };
+    go.onclick = async () => { stop(); setMode(s.mode); for (const k of ['b', 'a']) { seek(s[k]); await until(s[k]); if (shown === s[k]) mark(k); } };
     del.textContent = '×'; del.setAttribute('aria-label', `Delete ${s.name}`); del.onclick = () => { saved.splice(n, 1); refresh(); };
     li.append(name, go, del); return li;
   }));
@@ -443,20 +449,18 @@ async function exportVideo() {
 for (const [k, t] of Object.entries(Exporter.POSITIONS)) $('where').add(new Option(t, k));
 $('trimS').onclick = () => setTrim('s'); $('trimE').onclick = () => setTrim('e');
 $('untrim').onclick = () => { trim = { s: 0, e: vid.ts.length - 1 }; refresh(); };
-$('watch').onchange = $('where').onchange = draw;
+$('watch').onchange = $('where').onchange = draw; $('bandsOn').onchange = refresh;
 $('go').onclick = exportVideo; $('cancel').onclick = () => job?.abort();
-// [upper limit in ms, name, what it means, colour]
-const BANDS = [
-  [150, 'Not a reaction', 'Prefire, guess or outside info', '#b18cff'],
-  [200, 'Barely human', 'At the limit of human reaction', '#ff6b6b'],
-  [275, 'Extremely fast', 'Highlight-clip kill', '#ff9f4a'],
-  [375, 'Fast', 'Crosshair already placed well', '#f2d14b'],
-  [525, 'Typical', 'See, adjust, shoot', '#63c98a'],
-  [700, 'Slow', 'Surprised, or a big aim correction', '#6f9fd8'],
-];
+const MODE_TEXT = {
+  kill: ['Enemy visible to enemy dead', 'You', 'This times you. The kill shows only after the server confirms it, so the time includes roughly your ping. Mark your shot instead to leave that out.'],
+  held: ['Enemy visible to you dead', 'Enemy', 'This times the enemy. Their swing and their shot reach your screen about equally late, so ping mostly cancels out and the limits are 35 ms lower than for your own kills.'],
+  swung: ['Enemy visible to you dead', 'Enemy', 'This times the enemy. They see your swing late, and their shot takes time to reach you. That adds about 105 ms to their real reaction, so the limits are 70 ms higher than for your own kills.'],
+};
 function drawBands(m) {
-  const top = BANDS.at(-1)[0], ms = m && Math.round(Math.abs(m.seconds) * 1e4) / 10;   // as displayed
-  const mine = m ? BANDS.findIndex(b => ms < b[0]) : -1, hit = m && mine < 0 ? BANDS.length - 1 : mine;
+  const mode = $('mode').value, [title, who, note] = MODE_TEXT[mode];
+  $('bandTitle').textContent = title; $('modeNote').textContent = note;
+  const BANDS = Timing.bandsFor(mode), top = BANDS.at(-1)[0], ms = m && Math.abs(m.seconds) * 1000;
+  const hit = m ? Timing.bandIndex(m.seconds, mode) : -1;
   const el = (tag, text) => { const e = document.createElement(tag); if (text) e.textContent = text; return e; };
   $('bar2').replaceChildren(...BANDS.map((b, n) => {
     const i = el('i'); i.style.cssText = `flex:${b[0] - (n ? BANDS[n - 1][0] : 0)} 0 0;background:${b[3]}`; return i;
@@ -474,12 +478,15 @@ function drawBands(m) {
     // The marker is as wide as the error margin.
     $('me').style.left = at * 100 + '%'; $('me').style.width = Math.min(m.error * 2000 / top * 100, 20) + '%';
     $('me').className = at < 0.15 ? 'lo' : at > 0.85 ? 'hi' : '';
-    $('me').firstChild.textContent = `You: ${fmt(ms / 1000)}`;
+    $('me').firstChild.textContent = `${who}: ${fmt(ms / 1000)}`;
   }
 }
+const current = () => vid && marks.a !== null && marks.b !== null ? Timing.measure(vid.ts, marks.a, marks.b, rate()) : null;
+function setMode(v) { $('mode').value = $('mode2').value = v; drawBands(current()); refresh(); }
+$('mode').onchange = $('mode2').onchange = e => setMode(e.target.value);
 $('guideBtn').onclick = () => {
   stop();
-  const mine = vid && marks.a !== null && marks.b !== null ? Timing.measure(vid.ts, marks.a, marks.b, rate()) : null;
+  const mine = current();
   drawBands(mine);
   const rows = [['One server tick', 7.8], ['One frame at 60 fps', 16.7], ['Riot’s target ping', 35], ['Peeker’s advantage at 144 fps', 71], ['Peeker’s advantage at 60 fps', 101], ['Median click test', 273]];
   if (mine) rows.push(['Your measurement', Math.abs(mine.seconds) * 1000, true]);
@@ -510,7 +517,7 @@ $('play').onclick = play;
 $('setA').onclick = () => mark('a'); $('setB').onclick = () => mark('b');
 $('goA').onclick = () => { stop(); seek(marks.a); }; $('goB').onclick = () => { stop(); seek(marks.b); };
 $('clear').onclick = () => { marks = { a: null, b: null }; refresh(); };
-$('save').onclick = () => { saved.push({ name: `Measurement ${saved.length + 1}`, ...marks }); refresh(); };
+$('save').onclick = () => { saved.push({ name: `Measurement ${saved.length + 1}`, ...marks, mode: $('mode').value }); refresh(); };
 $('rate').oninput = () => { stop(); refresh(); };
 $('copy').onclick = async () => {
   const q = s => `"${s.replaceAll('"', '""')}"`;

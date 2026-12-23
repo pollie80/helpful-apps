@@ -35,3 +35,16 @@ test('stopwatch holds before the start and after the end', () => {
 test('clock rolls over to minutes', () => {
   assert.equal(T.clock(59.9996), '1:00.000'); assert.equal(T.clock(65.4321), '1:05.432');
 });
+test('reaction bands switch exactly at their limits', () => {
+  const name = ms => T.BANDS[T.bandIndex(ms / 1000)][1];
+  assert.deepEqual([0, 149.9, 150, 200, 275, 375, 525, 5000, -300].map(name),
+    ['Not a reaction', 'Not a reaction', 'Barely human', 'Extremely fast', 'Fast', 'Typical', 'Slow', 'Slow', 'Fast']);
+  assert.equal(name((at(300, 240)[136] - at(300, 240)[100]) * 1000), 'Barely human');
+});
+test('dying shifts the bands by who swung', () => {
+  const name = (ms, mode) => T.BANDS[T.bandIndex(ms / 1000, mode)][1];
+  assert.deepEqual(['kill', 'held', 'swung'].map(m => T.bandsFor(m).map(b => b[0])),
+    [[150, 200, 275, 375, 525, 700], [115, 165, 240, 340, 490, 665], [220, 270, 345, 445, 595, 770]]);
+  assert.deepEqual(['kill', 'held', 'swung'].map(m => name(210, m)), ['Extremely fast', 'Extremely fast', 'Not a reaction']);
+  assert.equal(name(115, 'held'), 'Barely human');
+});
