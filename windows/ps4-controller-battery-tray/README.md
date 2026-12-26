@@ -1,7 +1,7 @@
 # PS4 Controller Battery Tray
 
-Puts the DualShock 4's battery percentage in the Windows system tray as a plain number, so you
-find out the controller is dying before it dies. Windows does not surface this anywhere for a
+Puts the DualShock 4's battery percentage in the Windows system tray as a number below a small
+gamepad, so you find out the controller is dying before it dies. Windows does not surface this anywhere for a
 DS4 - the Settings battery reading is for Xbox pads.
 
 While no controller is connected the tray shows a grey gamepad silhouette, so the icon is always

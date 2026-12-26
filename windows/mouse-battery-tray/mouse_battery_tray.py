@@ -1,6 +1,6 @@
 """Mouse battery tray icon.
 
-Shows a Logitech mouse's battery percentage next to a mouse glyph in the
+Shows a Logitech mouse's battery percentage below a mouse glyph in the
 Windows system tray. The battery data comes from the G Hub agent's local
 websocket (ws://127.0.0.1:9010), so G Hub must be running. When no mouse is
 reported the icon is a grey mouse on its own.
@@ -173,28 +173,17 @@ def make_icon_image(pct, charging):
         color = (245, 150, 40, 255)   # orange
     else:
         color = (255, 255, 255, 255)  # white
-    sym_w, sym_h, gap = 18, 34, 2
-    # Shrink the font until number + mouse fit inside the icon.
-    font_size = 36 if len(text) >= 3 else 50
-    while True:
-        try:
-            font = ImageFont.truetype(FONT_PATH, font_size)
-        except OSError:
-            font = ImageFont.load_default()
-            break
-        left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
-        if (right - left) + gap + sym_w <= ICON_SIZE or font_size <= 18:
-            break
-        font_size -= 2
+    glyph = draw_mouse(20, 28, PINK, CYAN)
+    # Glyph above, number below: side by side, neither is readable at tray size.
+    img.alpha_composite(glyph, ((ICON_SIZE - glyph.width) // 2, 0))
+    try:
+        font = ImageFont.truetype(FONT_PATH, 38 if len(text) >= 3 else 46)
+    except OSError:
+        font = ImageFont.load_default()
     left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
-    text_w, text_h = right - left, bottom - top
-    x0 = (ICON_SIZE - (text_w + gap + sym_w)) / 2
     draw.text(
-        (x0 - left, (ICON_SIZE - text_h) / 2 - top), text, font=font, fill=color
-    )
-    glyph = draw_mouse(sym_w, sym_h, PINK, CYAN)
-    img.alpha_composite(
-        glyph, (round(x0 + text_w + gap), round((ICON_SIZE - sym_h) / 2))
+        ((ICON_SIZE - (right - left)) / 2 - left, ICON_SIZE - bottom),
+        text, font=font, fill=color,
     )
     return img
 

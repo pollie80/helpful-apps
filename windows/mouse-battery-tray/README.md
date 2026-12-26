@@ -1,6 +1,6 @@
 # Mouse Battery Tray
 
-Puts a Logitech mouse's battery percentage in the Windows system tray as a number next to a small
+Puts a Logitech mouse's battery percentage in the Windows system tray as a number below a small
 pink-to-cyan mouse. The number is white, turning orange at 30% and red at 15%. With no mouse
 connected the icon is a grey mouse on its own, so it is always there. Charging shows in the
 tooltip.

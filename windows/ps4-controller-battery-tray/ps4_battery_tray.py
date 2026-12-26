@@ -26,7 +26,9 @@ def load_controller_names():
     missing or unreadable file just means no names."""
     try:
         with open(CONFIG_PATH, encoding="utf-8") as f:
-            return json.load(f).get("controller_names", {})
+            names = json.load(f).get("controller_names", {})
+        # The driver reports the MAC without colons; accept either form.
+        return {k.replace(":", "").upper(): v for k, v in names.items()}
     except (OSError, ValueError, AttributeError):
         return {}
 
@@ -74,7 +76,7 @@ def read_battery():
                 pct = 100 if level > 10 else min(level, 10) * 10
             else:
                 pct = min((level + 1) * 10, 100)
-            serial = (info.get("serial_number") or "").upper()
+            serial = (info.get("serial_number") or "").replace(":", "").upper()
             return pct, charging, serial
         except OSError:
             continue
@@ -83,41 +85,8 @@ def read_battery():
     return None
 
 
-def draw_battery_symbol(draw, x, y, w, h, pct, charging, color):
-    """Small vertical battery: outline, proportional fill, bolt when charging."""
-    tip_w, tip_h = 6, 4
-    draw.rectangle(
-        [x + (w - tip_w) / 2, y, x + (w + tip_w) / 2, y + tip_h], fill=color
-    )
-    body_top = y + tip_h + 1
-    body_bottom = y + h
-    draw.rounded_rectangle(
-        [x, body_top, x + w, body_bottom], radius=3, outline=color, width=2
-    )
-    if pct:
-        inner_top = body_top + 4
-        inner_bottom = body_bottom - 4
-        fill_h = (inner_bottom - inner_top) * min(pct, 100) / 100
-        if fill_h >= 1:
-            draw.rectangle(
-                [x + 4, inner_bottom - fill_h, x + w - 4, inner_bottom], fill=color
-            )
-    if charging:
-        bx, by = x + 2, body_top + 2
-        bw, bh = w - 4, body_bottom - body_top - 4
-        bolt = [
-            (bx + 0.65 * bw, by),
-            (bx + 0.25 * bw, by + 0.58 * bh),
-            (bx + 0.50 * bw, by + 0.58 * bh),
-            (bx + 0.35 * bw, by + bh),
-            (bx + 0.80 * bw, by + 0.42 * bh),
-            (bx + 0.55 * bw, by + 0.42 * bh),
-        ]
-        draw.polygon(bolt, fill=(255, 215, 60, 255), outline=(30, 30, 30, 255))
-
-
 def make_controller_icon(color):
-    """Gamepad silhouette shown while no controller is connected."""
+    """Gamepad silhouette; shown on its own when no controller is connected."""
     s = 4  # draw 4x and downscale for smooth edges
     big = Image.new("RGBA", (ICON_SIZE * s, ICON_SIZE * s), (0, 0, 0, 0))
     draw = ImageDraw.Draw(big)
@@ -150,34 +119,18 @@ def make_icon_image(pct, charging):
         color = (240, 180, 50, 255)   # amber
     else:
         color = (255, 255, 255, 255)  # white
-    sym_w, sym_h, gap = 14, 36, 2
-    # Shrink the font until number + symbol fit inside the icon.
-    font_size = 36 if len(text) >= 3 else 52
-    while True:
-        try:
-            font = ImageFont.truetype(FONT_PATH, font_size)
-        except OSError:
-            font = ImageFont.load_default()
-            break
-        left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
-        if (right - left) + gap + sym_w <= ICON_SIZE or font_size <= 18:
-            break
-        font_size -= 2
+    glyph = make_controller_icon((255, 255, 255, 255))
+    glyph = glyph.crop(glyph.getbbox()).resize((44, 27), Image.LANCZOS)
+    # Glyph above, number below: side by side, neither is readable at tray size.
+    img.alpha_composite(glyph, ((ICON_SIZE - glyph.width) // 2, 0))
+    try:
+        font = ImageFont.truetype(FONT_PATH, 38 if len(text) >= 3 else 46)
+    except OSError:
+        font = ImageFont.load_default()
     left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
-    text_w, text_h = right - left, bottom - top
-    x0 = (ICON_SIZE - (text_w + gap + sym_w)) / 2
     draw.text(
-        (x0 - left, (ICON_SIZE - text_h) / 2 - top), text, font=font, fill=color
-    )
-    draw_battery_symbol(
-        draw,
-        x0 + text_w + gap,
-        (ICON_SIZE - sym_h) / 2,
-        sym_w,
-        sym_h,
-        pct,
-        charging,
-        color,
+        ((ICON_SIZE - (right - left)) / 2 - left, ICON_SIZE - bottom),
+        text, font=font, fill=color,
     )
     return img
 
