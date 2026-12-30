@@ -8,6 +8,7 @@ __pycache__/
 call-status-config.json
 call-status-position.json
 ds4-battery-config.json
+battery-tray-config.json
 rgb-config.json
 last-run.log
 signalrgb-run-backup.txt
