@@ -4,6 +4,8 @@ Puts the DualShock 4's battery percentage in the Windows system tray as a number
 gamepad, so you find out the controller is dying before it dies. Windows does not surface this anywhere for a
 DS4 - the Settings battery reading is for Xbox pads.
 
+While charging, the number turns green and a yellow bolt appears beside the gamepad.
+
 While no controller is connected the tray shows a grey gamepad silhouette, so the icon is always
 there. Windows may still tuck it into the overflow area; drag it onto the taskbar to pin it.
 

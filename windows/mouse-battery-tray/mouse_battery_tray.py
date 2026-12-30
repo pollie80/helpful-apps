@@ -158,6 +158,20 @@ def draw_mouse(w, h, fill_top, fill_bottom):
     return out.resize((w, h), Image.LANCZOS)
 
 
+def add_bolt(glyph):
+    """Return glyph with a yellow charging bolt to its right."""
+    s, w, h = 4, 17, 28  # draw 4x and downscale for smooth edges
+    bolt = Image.new("RGBA", (w * s, h * s), (0, 0, 0, 0))
+    pts = ((0.68, 0), (0, 0.58), (0.42, 0.58), (0.28, 1), (1, 0.38), (0.56, 0.38))
+    ImageDraw.Draw(bolt).polygon(
+        [(x * (w * s - 1), y * (h * s - 1)) for x, y in pts], fill=(255, 215, 60, 255)
+    )
+    out = Image.new("RGBA", (glyph.width + 3 + w, max(glyph.height, h)), (0, 0, 0, 0))
+    out.alpha_composite(glyph, (0, 0))
+    out.alpha_composite(bolt.resize((w, h), Image.LANCZOS), (glyph.width + 3, 0))
+    return out
+
+
 def make_icon_image(pct, charging):
     img = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), (0, 0, 0, 0))
     if pct is None:
@@ -166,7 +180,7 @@ def make_icon_image(pct, charging):
         return img
     draw = ImageDraw.Draw(img)
     text = str(pct)
-    # Charging shows in the tooltip only; the number stays white unless low.
+    # Charging adds a bolt; the number stays white unless low.
     if pct <= 15:
         color = (235, 70, 70, 255)    # red
     elif pct <= 30:
@@ -174,6 +188,8 @@ def make_icon_image(pct, charging):
     else:
         color = (255, 255, 255, 255)  # white
     glyph = draw_mouse(20, 28, PINK, CYAN)
+    if charging:
+        glyph = add_bolt(glyph)
     # Glyph above, number below: side by side, neither is readable at tray size.
     img.alpha_composite(glyph, ((ICON_SIZE - glyph.width) // 2, 0))
     try:
